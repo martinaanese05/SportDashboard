@@ -1,5 +1,5 @@
 "use strict";
-const MENU = ["oggi", "sonno", "recupero", "attivita", "row", "run", "bike", "swim", "ironman", "mappa"];
+const MENU = ["oggi", "sonno", "recupero", "attivita", "row", "run", "bike", "swim", "altri", "ironman", "mappa"];
 const App = {
   map: null, seen: Date.now(),
   name: () => Local.get("name", "").trim() || "Sport Dashboard",
@@ -31,7 +31,7 @@ const App = {
     const [r, id] = this.route(), y = scrollY;
     if (this.map) { this.map.remove(); this.map = null; }
     Charts.reset();
-    const v = r === "a" ? Views.attivitaSingola(id) : SPORT[r] ? Views.sport(r) : Views[r](), cur = r === "a" ? "attivita" : r;
+    const v = r === "a" ? Views.attivitaSingola(id) : ORDER.includes(r) ? Views.sport(r) : Views[r](), cur = r === "a" ? (Data.byId.get(id)?.sp === "other" ? "altri" : "attivita") : r;
     const link = k => `<a href="#/${k}"${k === cur ? ' aria-current="page"' : ""}>${icon(k, this.color(k))}<span>${TITLES[k]}</span></a>`;
     this.links = [...MENU, "impostazioni"].map(link).join("");
     $("#app").innerHTML = `<nav class="side" aria-label="Sezioni"><div class="name">${esc(this.name())}</div>${this.links}</nav><div class="shell"><header class="top">${v.back ? `<button class="round" data-back aria-label="Indietro">${icon("back")}</button>` : ""}<div class="brand">${esc(this.name())}</div>${r === "impostazioni" ? "" : `<a class="round" href="#/impostazioni" aria-label="Impostazioni">${icon("impostazioni")}</a>`}</header><main><h1>${v.title}</h1><p class="sub">${v.sub}</p>
@@ -66,6 +66,7 @@ addEventListener("click", async e => {
   else if (s.set) { UI[s.set] = isNaN(s.v) || s.v === "" ? s.v : +s.v; if (s.set === "sport") UI.shown = 25; App.render(true); }
   else if (s.night) { UI.night += +s.night; App.render(true); }
   else if ("more" in s) { UI.shown += 25; App.render(true); }
+  else if ("moreother" in s) { UI.more += 25; App.render(true); }
   else if (s.all) { UI.sport = s.all; UI.shown = 25; location.hash = "#/attivita"; }
   else if ("name" in s) { Local.set("name", $("#nm").value.trim()); App.title(); App.render(true); $("[data-name]").textContent = "Salvato"; }
   else if ("lock" in s) { await Data.forget(); App.lock(); }

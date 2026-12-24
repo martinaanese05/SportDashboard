@@ -28,8 +28,11 @@ const SPORT = {
   run: {name: "Corsa", one: "corsa", per: 1000, unit: "/km", color: "var(--run)", best: {1000: "1 km", 5000: "5 km", 10000: "10 km", 21097: "Mezza maratona"}, cad: "passi/min", split: "Km"},
   bike: {name: "Ciclismo", one: "uscita", per: 0, unit: "km/h", color: "var(--bike)", best: {10000: "10 km", 20000: "20 km", 40000: "40 km", 90000: "90 km"}, cad: "rpm", split: "5 km"},
   swim: {name: "Nuoto", one: "nuotata", per: 100, unit: "/100 m", color: "var(--swim)", best: {100: "100 m", 400: "400 m", 1500: "1.500 m", 1900: "1.900 m"}, cad: "bracciate/min", split: "100 m"},
-  other: {name: "Altro", one: "attività", per: 0, unit: "km/h", color: "var(--other)", best: {}, cad: "", split: ""},
+  other: {name: "Altri sport", one: "attività", per: 0, unit: "km/h", color: "var(--other)", best: {}, cad: "", split: ""},
 };
+/** Nome italiano di un'attività Garmin; se il tipo è sconosciuto usa il codice reso leggibile */
+const KINDS = [["backcountry_ski", "Sci alpinismo"], ["cross_country_ski", "Sci di fondo"], ["skate_ski", "Sci di fondo"], ["snowboard(?!ing_ws)", "Snowboard"], ["ski", "Sci"], ["snow_shoe", "Ciaspole"], ["hiking", "Escursionismo"], ["mountaineering", "Alpinismo"], ["walking", "Camminata"], ["strength", "Forza"], ["yoga", "Yoga"], ["pilates", "Pilates"], ["hiit", "HIIT"], ["boulder", "Boulder"], ["climbing", "Arrampicata"], ["elliptical", "Ellittica"], ["stair", "Scale"], ["cardio", "Cardio"], ["paddleboard", "SUP"], ["kayak", "Kayak"], ["surf", "Surf"], ["sail", "Vela"], ["padel", "Padel"], ["pickleball", "Pickleball"], ["table_tennis", "Ping pong"], ["tennis", "Tennis"], ["soccer", "Calcio"], ["basketball", "Basket"], ["volleyball", "Pallavolo"], ["golf", "Golf"], ["skating", "Pattinaggio"], ["triathlon|multi_sport", "Multisport"], ["breath|meditation", "Respirazione"]];
+const kindName = k => { const q = KINDS.find(([re]) => new RegExp(re).test(k || "")); if (q) return q[1]; const t = (k || "").replace(/_(ws|v2)$/, "").replace(/_/g, " ").trim(); return !t || /^(other|uncategorized)$/.test(t) ? "Altro" : t[0].toUpperCase() + t.slice(1); };
 const ORDER = ["row", "run", "bike", "swim"];
 /** Velocità in m/s -> valore da disegnare e testo leggibile */
 const paceVal = (sp, v) => !v ? null : SPORT[sp].per ? SPORT[sp].per / v : v * 3.6;
@@ -48,6 +51,7 @@ const ICON = {
   bike: '<circle cx="5.500" cy="16" r="3.800"/><circle cx="18.500" cy="16" r="3.800"/><path d="M5.500 16l4-7.500h6l3 7.500M9.500 8.500l3.500 7.500 2.500-7.500M8 8.500h2.500M15.500 8.500L14.500 5.500H17"/>',
   swim: '<circle cx="17.500" cy="9" r="1.900"/><path d="M4 12.500l5-5 5.500 5M2 16.500c2-1.600 4-1.600 6 0s4 1.600 6 0 4-1.600 6 0M4 20.500c2-1.600 4-1.600 6 0s4 1.600 6 0"/>',
   other: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+  altri: '<path d="M3 19l6-11 4 6.500 2.500-4L21 19zM16.500 5.500h.01"/>',
   ironman: '<path d="M6 21V4M6 5h12l-2.500 4L18 13H6"/>',
   mappa: '<path d="M9 4L3 6.500V20l6-2.500 6 2.500 6-2.500V4l-6 2.500zM9 4v13.500M15 6.500V20"/>',
   impostazioni: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.200"/><circle cx="9" cy="17" r="2.200"/>',

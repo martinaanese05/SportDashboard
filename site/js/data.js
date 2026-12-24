@@ -66,7 +66,7 @@ const Data = {
     const days = Object.keys(idx.days);
     this.last = days.filter(d => idx.days[d].sl || idx.days[d].hv).pop() || days[days.length - 1] || localToday();
     this.today = this.man.demo ? days[days.length - 1] : localToday();
-    this.cache.clear(); this.rec = new Map();
+    this.cache.clear(); this.rec = new Map(); this.vo2c = undefined;
   },
 
   async detail(a) {
@@ -85,6 +85,49 @@ const Data = {
   day(d) { return this.idx.days[d] || {}; },
   range(n, end = this.today) { return Array.from({length: n}, (_, i) => addDays(end, i - n + 1)); },
   acts(sp, from, to) { return this.idx.acts.filter(a => (!sp || a.sp === sp) && (!from || a.t.slice(0, 10) >= from) && (!to || a.t.slice(0, 10) <= to)); },
+
+  /**
+   * VO2 max stimato su tutti gli sport.
+   * Da ogni allenamento: lavoro svolto (dal passo) diviso la quota di riserva cardiaca usata.
+   * Ogni sport ha una sua scala, tarata sui valori Garmin dello stesso periodo; gli sport piu' costanti pesano di piu'.
+   */
+  vo2All() {
+    if (this.vo2c !== undefined) return this.vo2c;
+    this.vo2c = null;
+    const days = Object.keys(this.idx.days), num = d => diffDays("2000-01-01", d), med = a => { a = a.slice().sort((x, y) => x - y); const m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; };
+    const garmin = days.filter(d => this.day(d).vo).map(d => [num(d), this.day(d).vo]);
+    const rest = days.filter(d => this.day(d).rhr).map(d => [num(d), this.day(d).rhr]);
+    const tops = this.idx.acts.map(a => a.hx).filter(v => v > 120 && v < 215).sort((a, b) => b - a);
+    if (garmin.length < 3 || rest.length < 14 || tops.length < 10) return null;
+    const max = Math.max(med(tops.slice(0, 7)), this.idx.zones ? this.idx.zones[4] + 5 : 0);
+    const near = (list, t, lim) => { let lo = 0, hi = list.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; list[m][0] <= t ? lo = m : hi = m; } const b = Math.abs(list[lo][0] - t) <= Math.abs(list[hi][0] - t) ? list[lo] : list[hi]; return Math.abs(b[0] - t) <= lim ? b[1] : null; };
+    const work = (a, v) => a.sp === "run" ? v * (12 + 54 * Math.min(.15, (a.up || 0) / a.d)) : a.sp === "bike" ? .049 * v + .0024 * v ** 3 + 5.9 * (a.up || 0) / a.m : v ** 3;
+    const names = {run: ["Corsa", "Tapis roulant"], row: ["Canottaggio in acqua", "Vogatore"], bike: ["Ciclismo", null], swim: ["Nuoto in acque libere", "Nuoto in piscina"]}, groups = {};
+    for (const a of this.idx.acts) {
+      const name = names[a.sp]?.[a.in ? 1 : 0], t = num(a.t);
+      if (!name || !a.d || !a.hr || a.m < 900 || a.m > 14400) continue;
+      const r = near(rest, t, 30); if (!r) continue;
+      const used = (a.hr - r) / (max - r); if (used < .5 || used > .97) continue;
+      (groups[name] ||= {sp: a.sp, l: []}).l.push({t, raw: work(a, a.d / a.m) / used, g: near(garmin, t, 60)});
+    }
+    const all = [], by = [];
+    for (const [name, {sp, l}] of Object.entries(groups)) {
+      const ref = l.filter(q => q.g); if (ref.length < 5) continue;
+      const k = med(ref.map(q => (q.g - 3.5) / q.raw));
+      const good = l.map(q => ({t: q.t, v: 3.5 + k * q.raw, g: q.g})).filter(q => q.v > 20 && q.v < 90 && (!q.g || Math.abs(q.v / q.g - 1) < .25));
+      const spread = Math.max(.03, sd(good.filter(q => q.g).map(q => q.v / q.g)) || .2);
+      good.forEach(q => all.push({t: q.t, v: q.v, w: 1 / spread ** 2}));
+      by.push({name, sp, l: good});
+    }
+    if (all.length < 8) return null;
+    const at = (list, t) => { const p = list.filter(q => q.t <= t && q.t > t - 56).map(q => ({v: q.v, w: (q.w || 1) * Math.exp((q.t - t) / 21)})); return p.length < 4 ? null : sum(p.map(q => q.v * q.w)) / sum(p.map(q => q.w)); };
+    const from = this.idx.acts[this.idx.acts.length - 1].t.slice(0, 10), x = [];
+    for (let d = this.today; d >= from; d = addDays(d, -7)) x.unshift(d);
+    const v = x.map(d => at(all, num(d))), g = x.map(d => near(garmin, num(d), 7)), li = v.findLastIndex(ok), now = num(this.today);
+    if (li < 1) return null;
+    this.vo2c = {x, v, g, last: v[li], lastDay: x[li], sports: by.map(b => { const r = b.l.filter(q => q.t > now - 90); return {name: b.name, sp: b.sp, n: r.length, v: r.length > 2 ? med(r.map(q => q.v)) : null}; }).sort((a, b) => b.n - a.n)};
+    return this.vo2c;
+  },
 
   /** Indice di recupero 0-100: HRV 40%, sonno 30%, battito a riposo 20%, Body Battery 10%. */
   recovery(d) {

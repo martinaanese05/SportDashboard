@@ -1,5 +1,5 @@
 "use strict";
-const UI = {sleep: 30, rec: 30, night: 0, sport: "", shown: 25, map: "", iron: 365};
+const UI = {sleep: 30, rec: 30, night: 0, sport: "", shown: 25, map: "", iron: 365, kind: "", more: 25};
 
 const card = (title, body, o = {}) => `<section class="card${o.span ? " span" : ""}">${title ? `<div class="hd"><h2>${title}</h2>${o.go ? `<a class="go" href="#/${o.go}">${o.goText || "Vedi tutto"}</a>` : o.right ? `<span class="mut">${o.right}</span>` : ""}</div>` : ""}${body}</section>`;
 const note = t => t ? `<p class="note">${t}</p>` : "";
@@ -7,7 +7,7 @@ const tile = (l, v, u = "", n = "") => `<div class="tile"><div class="l">${l}</d
 const seg = (key, opts, cur) => `<div class="seg" role="group">${opts.map(([v, t]) => `<button data-set="${key}" data-v="${v}" aria-pressed="${String(v) === String(cur)}">${t}</button>`).join("")}</div>`;
 const legend = items => `<div class="legend">${items.map(([n, c, v]) => `<span><i style="background:${c}"></i>${n}${v ? `<b>${v}</b>` : ""}</span>`).join("")}</div>`;
 const PERIODS = [[7, "7 g"], [30, "30 g"], [90, "3 mesi"], [365, "1 anno"], [9999, "Tutto"]];
-const TITLES = {oggi: "Oggi", sonno: "Sonno", recupero: "HRV e recupero", attivita: "Attività", row: "Canottaggio", run: "Corsa", bike: "Ciclismo", swim: "Nuoto", ironman: "Verso l'Ironman", mappa: "Mappa", impostazioni: "Impostazioni"};
+const TITLES = {oggi: "Oggi", sonno: "Sonno", recupero: "HRV e recupero", attivita: "Attività", row: "Canottaggio", run: "Corsa", bike: "Ciclismo", swim: "Nuoto", altri: "Altri sport", ironman: "Verso l'Ironman", mappa: "Mappa", impostazioni: "Impostazioni"};
 
 /** Serie giornaliera; oltre 3 mesi diventa media settimanale o mensile. */
 function series(n, getters) {
@@ -51,7 +51,7 @@ function sayHrv(h) {
 }
 
 /* ---------- pezzi riusati ---------- */
-const actRow = a => `<a class="act" href="#/a/${a.id}"><span class="th">${thumb(a)}</span><span class="m"><b>${esc(a.n || SPORT[a.sp].name)}</b><span class="mut">${fmtDate(a.t, {weekday: "short", day: "numeric", month: "short", ...(a.t.slice(0, 4) !== Data.today.slice(0, 4) ? {year: "numeric"} : {})})}, ${a.t.slice(11, 16)}</span></span><span class="r"><b>${a.d ? distTxt(a.sp, a.d) : dur(a.m || a.s)}</b><span class="mut">${a.d && a.sp !== "other" ? pace(a.sp, a.d / a.m) : a.hr ? `${a.hr} bpm` : ""}</span></span></a>`;
+const actRow = a => `<a class="act" href="#/a/${a.id}"><span class="th">${thumb(a)}</span><span class="m"><b>${esc(a.n || (a.sp === "other" ? kindName(a.k) : SPORT[a.sp].name))}</b><span class="mut">${fmtDate(a.t, {weekday: "short", day: "numeric", month: "short", ...(a.t.slice(0, 4) !== Data.today.slice(0, 4) ? {year: "numeric"} : {})})}, ${a.t.slice(11, 16)}</span></span><span class="r"><b>${a.d ? distTxt(a.sp, a.d) : dur(a.m || a.s)}</b><span class="mut">${a.d && a.sp !== "other" ? pace(a.sp, a.d / a.m) : a.hr ? `${a.hr} bpm` : ""}</span></span></a>`;
 
 function weekCard(o) {
   const w0 = monday(Data.today), n = o.n || 8, weeks = Array.from({length: n}, (_, i) => addDays(w0, (i - n + 1) * 7));
@@ -127,7 +127,7 @@ const Views = {
       ${bb ? card("Energia", bbChart(bb) + note(sayBattery(bb))) : ""}
       ${card("Body Battery", lineChart({x: q.x, lab: q.lab, series: [{name: "Massimo", c: "var(--accent)", v: q.v[5]}, {name: "Minimo", c: "var(--run)", v: q.v[6]}], min: 0, max: 100, h: 170, table: 1, label: "Body Battery massima e minima"}) + legend([["Massimo", "var(--accent)"], ["Minimo", "var(--run)"]]))}
       ${card("Stress", lineChart({x: q.x, lab: q.lab, series: [{name: "Stress medio", c: "var(--swim)", v: q.v[4], area: true}], min: 0, h: 170, table: 1, label: "Stress medio"}))}
-      ${vv.length > 1 ? card("VO2 max", lineChart({x: vo.map(k => fmtDate(k, {day: "numeric", month: "short", year: "numeric"})), lab: vo.map(k => fmtDate(k, {month: "short", year: "2-digit"})), series: [{name: "VO2 max", c: "var(--run)", v: vv, end: true, f: v => nf(v, 1)}], tick: v => nf(v, v % 1 ? 1 : 0), h: 170, label: "VO2 max"}), {right: nf(vv[vv.length - 1], 1)}) : ""}
+      ${vo2Card(vo, vv)}
       ${effectCard()}
       ${card("Come si calcola", '<p class="mut" style="margin:0">L\'indice di recupero è una stima di questa dashboard, non un dato Garmin. Confronta HRV (40%) e battito a riposo (20%) con i tuoi valori abituali, e aggiunge il punteggio del sonno (30%) e la Body Battery (10%). Non è un parere medico.</p>', {span: true})}</div>`,
     };
@@ -168,12 +168,31 @@ const Views = {
     };
   },
 
+  altri() {
+    const all = Data.acts("other"), y = Data.today.slice(0, 4);
+    if (!all.length) return {title: "Altri sport", sub: "", html: card("", '<p class="mut">Qui compaiono le attività diverse da canottaggio, corsa, ciclismo e nuoto, per esempio sci o escursioni.</p>')};
+    const by = new Map(); all.forEach(a => { const k = kindName(a.k); by.has(k) ? by.get(k).push(a) : by.set(k, [a]); });
+    if (UI.kind && !by.has(UI.kind)) UI.kind = "";
+    const kinds = [...by].sort((a, b) => b[1].length - a[1].length), list = UI.kind ? by.get(UI.kind) : all, yr = list.filter(a => a.t.startsWith(y));
+    const time = l => sum(l.map(a => a.m || a.s)), dist = l => sum(l.map(a => a.d));
+    const months = Array.from({length: 12}, (_, i) => { const d = D(Data.today.slice(0, 7) + "-01"); d.setUTCMonth(d.getUTCMonth() - 11 + i); return iso(d).slice(0, 7); });
+    const long = list.slice().sort((a, b) => (b.m || b.s) - (a.m || a.s))[0], up = sum(yr.map(a => a.up));
+    return {
+      title: "Altri sport", sub: `${nf(all.length)} attività in ${kinds.length === 1 ? "uno sport" : `${kinds.length} sport`}`,
+      html: `${kinds.length > 1 ? `<div class="chips" role="group">${[["", "Tutti"], ...kinds.map(([k]) => [k, k])].map(([v, t]) => `<button data-set="kind" data-v="${esc(v)}" aria-pressed="${UI.kind === v}">${esc(t)}</button>`).join("")}</div>` : ""}
+      <div class="grid"><div class="span tiles">${tile(`Attività ${y}`, nf(yr.length))}${tile("Tempo", hm(time(yr) / 60))}${tile("Distanza", dist(yr) ? nf(dist(yr) / 1000, 1) : "–", dist(yr) ? "km" : "")}${up ? tile("Dislivello", nf(up), "m") : tile("Calorie", nf(sum(yr.map(a => a.cal))), "kcal")}</div>
+      ${UI.kind ? "" : card("Per sport", `<table><tr><th>Sport</th><th>Volte</th><th>Tempo</th><th>Ultima</th></tr>${kinds.map(([k, l]) => `<tr><td><b>${esc(k)}</b></td><td>${nf(l.length)}</td><td>${hm(time(l) / 60)}</td><td class="mut">${fmtDate(l[0].t, {day: "numeric", month: "short", year: "2-digit"})}</td></tr>`).join("")}</table>`)}
+      ${card("Tempo per mese", barChart({x: months.map(m => fmtDate(m + "-01", {month: "long", year: "numeric"})), lab: months.map(m => fmtDate(m + "-01", {month: "short"}).slice(0, 3)), series: [{name: "Tempo", c: "var(--other)", v: months.map(m => time(list.filter(a => a.t.startsWith(m))) / 3600)}], f: v => hm(v * 60), tick: v => nf(v, v % 1 ? 1 : 0) + " h", h: 180, label: "Tempo per mese"}) + note(`La più lunga: ${esc(long.n || kindName(long.k))}, ${hm((long.m || long.s) / 60)}, ${fmtDate(long.t, {day: "numeric", month: "long", year: "numeric"})}.`), {span: !!UI.kind})}
+      ${card("Elenco", list.slice(0, UI.more).map(actRow).join("") + (list.length > UI.more ? '<button class="more" data-moreother>Mostra altre</button>' : ""), {span: true})}</div>`,
+    };
+  },
+
   attivitaSingola(id) {
     const a = Data.byId.get(id);
     if (!a) return {title: "Attività", sub: "", html: card("", '<p class="mut">Attività non trovata.</p>')};
     const S = SPORT[a.sp];
     return {
-      title: esc(a.n || S.name), sub: `${longDate(a.t)} ${a.t.slice(0, 4)}, ${a.t.slice(11, 16)}`, back: true,
+      title: esc(a.n || (a.sp === "other" ? kindName(a.k) : S.name)), sub: `${longDate(a.t)} ${a.t.slice(0, 4)}, ${a.t.slice(11, 16)}`, back: true,
       html: `<div class="grid"><div class="span" id="mapslot"></div><div class="span tiles">${a.d ? tile("Distanza", distTxt(a.sp, a.d).replace(/ (k?m)$/, ""), distTxt(a.sp, a.d).slice(-2).trim()) : ""}${tile("Tempo", dur(a.m || a.s))}${a.d ? tile(S.per ? "Passo medio" : "Velocità media", pace(a.sp, a.d / a.m, false), S.unit) : ""}${a.hr ? tile("Battito medio", a.hr, "bpm", a.hx ? `Massimo ${a.hx}` : "") : ""}${a.up ? tile("Dislivello", nf(a.up), "m") : ""}${a.pw ? tile("Potenza media", a.pw, "W") : ""}${a.x?.cad ? tile("Cadenza", a.x.cad, S.cad) : ""}${a.x?.swolf ? tile("SWOLF", a.x.swolf) : ""}${a.cal ? tile("Calorie", nf(a.cal), "kcal") : ""}${a.tl ? tile("Carico", nf(a.tl)) : ""}</div><div class="span grid" id="detail"><p class="mut">${a.f ? "Carico i grafici…" : "Per questa attività non ci sono grafici dettagliati."}</p></div>
       ${a.te ? card("Effetto dell'allenamento", `<div class="goal"><div class="t"><span>Aerobico</span><span>${nf(a.te, 1)} / 5</span></div><div class="bar"><i style="width:${a.te * 20}%;background:var(--accent)"></i></div></div><div class="goal"><div class="t"><span>Anaerobico</span><span>${nf(a.ta || 0, 1)} / 5</span></div><div class="bar"><i style="width:${(a.ta || 0) * 20}%;background:var(--run)"></i></div></div>${note(sayEffect(a))}`) : ""}${zonesCard(a.z)}
       ${a.x?.stance ? card("Dinamica di corsa", `<div class="tiles">${tile("Contatto a terra", nf(a.x.stance), "ms")}${a.x.osc ? tile("Oscillazione", nf(a.x.osc / 10, 1), "cm") : ""}${a.x.ratio ? tile("Rapporto verticale", nf(a.x.ratio, 1), "%") : ""}${a.x.step ? tile("Lunghezza passo", nf(a.x.step / 1000, 2), "m") : ""}</div>`) : ""}</div>`,
@@ -235,6 +254,14 @@ function sayPace(sp, pts) {
   if (pts.length < 12) return "";
   const v = l => sum(l.map(a => a.d)) / sum(l.map(a => a.m)), now = v(pts.slice(-6)), before = v(pts.slice(-12, -6)), p = (now / before - 1) * 100;
   return Math.abs(p) < 1 ? "Ritmo stabile nelle ultime sei uscite." : `Ultime sei uscite ${p > 0 ? "più veloci" : "più lente"} del ${nf(Math.abs(p), 1)}% rispetto alle sei precedenti.`;
+}
+function vo2Card(vo, vv) {
+  const e = Data.vo2All(), full = {day: "numeric", month: "short", year: "numeric"}, f = v => nf(v, 1), tick = v => nf(v, v % 1 ? 1 : 0);
+  if (!e) return vv.length > 1 ? card("VO2 max", lineChart({x: vo.map(k => fmtDate(k, full)), lab: vo.map(k => fmtDate(k, {month: "short", year: "2-digit"})), series: [{name: "VO2 max", c: "var(--run)", v: vv, end: true, f}], tick, h: 170, label: "VO2 max"}) + note("La stima su tutti gli sport compare con qualche settimana di allenamenti con battito cardiaco."), {right: f(vv[vv.length - 1])}) : "";
+  const g = vv[vv.length - 1], old = e.v[Math.max(0, e.v.findLastIndex(ok) - 12)], diff = ok(old) ? e.last - old : 0;
+  return card("VO2 max, tutti gli sport", `<div class="tiles">${tile("Stima su tutti gli sport", f(e.last), "ml/kg/min")}${tile("Garmin", f(g), "ml/kg/min", fmtDate(vo[vo.length - 1], full))}</div><div style="height:14px"></div>${lineChart({x: e.x.map(k => fmtDate(k, full)), lab: e.x.map(k => fmtDate(k, {month: "short", year: "2-digit"})), series: [{name: "Garmin", c: "var(--run)", v: e.g, f}, {name: "Tutti gli sport", c: "var(--accent)", v: e.v, end: true, f}], gap: 8, tick, h: 210, table: 1, label: "VO2 max stimato su tutti gli sport e valore Garmin"})}${legend([["Tutti gli sport", "var(--accent)"], ["Garmin", "var(--run)"]])}${note(Math.abs(diff) < .7 ? "Stabile negli ultimi 3 mesi." : `${diff > 0 ? "In aumento" : "In calo"} di ${f(Math.abs(diff))} punti negli ultimi 3 mesi.`)}
+    <table style="margin-top:12px"><tr><th>Ultimi 90 giorni</th><th>Allenamenti</th><th>Stima</th></tr>${e.sports.map(s => `<tr><td>${s.name}</td><td>${nf(s.n)}</td><td><b>${ok(s.v) ? f(s.v) : "–"}</b></td></tr>`).join("")}</table>
+    <p class="mut" style="margin:12px 0 0">Stima di questa dashboard, non un dato Garmin. Confronta passo e battito in canottaggio, corsa, ciclismo e nuoto, e usa i valori Garmin come riferimento. Vento, corrente, dislivello e tecnica la influenzano: conta più l'andamento del singolo numero.</p>`, {span: true});
 }
 function effectCard() {
   const loads = {}; Data.acts(null, addDays(Data.today, -180)).forEach(a => { const d = a.t.slice(0, 10); loads[d] = (loads[d] || 0) + (a.tl || 0); });
