@@ -1,0 +1,5 @@
+garmin-connect-personal-api-python==1.0.0
+requests>=2.31,<3
+cryptography>=44
+fitdecode==0.11.0
+tzdata
